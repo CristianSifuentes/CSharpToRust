@@ -1,0 +1,102 @@
+# ╔══════════════════════════════════════════════════════════════════════╗
+# ║  CSharpToRust · .gitignore                                             ║
+# ║  Rust 2024 (Cargo, rustup, rust-analyzer, Miri, fuzzing, WASM), más    ║
+# ║  los originales de C# (.NET 11) que se comparan en este repo.          ║
+# ║  Regla: se versionan el código, Cargo.lock y la configuración del      ║
+# ║  toolchain; nunca lo que se genera, se descarga o es secreto.          ║
+# ╚══════════════════════════════════════════════════════════════════════╝
+
+# ─── Compilación de Cargo ────────────────────────────────────────────────
+# Cubre la raíz y cualquier crate anidado (por ejemplo, myproject/target/)
+target/
+**/target/
+
+# Cargo.lock SE VERSIONA. Desde 2023, la guía oficial de Cargo recomienda
+# versionarlo también en bibliotecas, porque da compilaciones reproducibles.
+# rust-toolchain.toml y .cargo/config.toml también se versionan.
+
+# Archivos de respaldo de rustfmt
+**/*.rs.bk
+
+# Datos de depuración en Windows (MSVC)
+*.pdb
+
+# ─── Perfilado, cobertura y benchmarks ───────────────────────────────────
+# cargo-llvm-cov / grcov / tarpaulin
+*.profraw
+*.profdata
+lcov.info
+cobertura.xml
+tarpaulin-report.*
+coverage/
+# cargo-flamegraph / perf / samply
+flamegraph.svg
+perf.data
+perf.data.old
+*.trace
+# Criterion guarda sus resultados dentro de target/criterion (ya ignorado)
+
+# ─── Fuzzing (cargo-fuzz) y pruebas de propiedades ───────────────────────
+fuzz/artifacts/
+fuzz/corpus/
+fuzz/coverage/
+proptest-regressions/
+# Nota: proptest recomienda versionar proptest-regressions/ para reproducir
+# fallos. Si quieres conservarlos, borra la línea anterior.
+
+# ─── Snapshots (insta): se versionan los .snap; se ignoran los pendientes ─
+*.snap.new
+*.pending-snap
+
+# ─── WebAssembly (wasm-pack / trunk) ─────────────────────────────────────
+pkg/
+dist/
+
+# ─── Entorno y secretos ──────────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+# Token de crates.io (vive en ~/.cargo, pero por si acaso)
+credentials.toml
+
+# ─── Editores e IDE ──────────────────────────────────────────────────────
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+!.vscode/launch.json
+!.vscode/tasks.json
+.idea/
+*.iml
+*.sublime-workspace
+*.swp
+*.swo
+*~
+.history/
+.fleet/
+.zed/
+
+# ─── Sistema operativo ───────────────────────────────────────────────────
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# ─── Originales en C# (.NET 11) que se comparan aquí ─────────────────────
+[Bb]in/
+[Oo]bj/
+.vs/
+*.user
+*.suo
+*.userprefs
+TestResults/
+BenchmarkDotNet.Artifacts/
+*.nupkg
+*.snupkg
