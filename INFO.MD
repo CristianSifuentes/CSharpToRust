@@ -15,3 +15,4 @@ Si quieres una librería en vez de un ejecutable, usa cargo new --lib mi_libreri
 • Compilar y correr: cargo run
 • Solo compilar: cargo build (o cargo build --release para versión optimizada)
 • Correr pruebas: cargo test
+ß
