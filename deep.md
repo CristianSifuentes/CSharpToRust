@@ -84,3 +84,72 @@ Consecuencias prácticas:
 - Sin `dyn` no hay vtable: la llamada se resuelve al compilar y se puede incluir en línea. Pagas el despacho dinámico solo cuando lo pides.
 - Como la vtable va en el puntero, un mismo struct puede verse como muchos traits sin que el objeto crezca.
 - No hay *thunks* ni ajuste de `this` como en C++: cada par (tipo, trait) tiene su propia vtable con sus slots.
+
+## 4 · En el runtime: por qué las interfaces son otro mecanismo
+
+En C#, una clase implementa N interfaces en cualquier orden. Por eso no existe un número de slot global para `IComparable.CompareTo`, y CoreCLR necesita otro mecanismo: el *Virtual Stub Dispatch*.
+
+En Rust **no hace falta un segundo mecanismo**. La vtable no pertenece al tipo sino al par (tipo, trait), y viaja en el puntero:
+
+```text
+  &dyn ObraArte   →  [ *datos ][ *vtable (Pintura, ObraArte) ]   slot fijo
+  &dyn Ord        →  [ *datos ][ *vtable (Pintura, Ord) ]        slot fijo
+```
+
+| Concepto | C# (CoreCLR) | Rust |
+|---|---|---|
+| Llamada virtual de clase | MethodTable → slot fijo | no existe (no hay clases) |
+| Llamada por interfaz | Virtual Stub Dispatch (búsqueda y caché) | vtable del par → slot fijo, igual de barata |
+| Llamada genérica | compartida para referencias, especializada para structs | siempre especializada (monomorfización), sin vtable |
+
+Cada trait tiene su propia vtable, así que el slot de un método siempre es fijo. El costo se paga en espacio: el puntero mide 16 bytes en lugar de 8.
+
+## 5 · C# 8 cambió las reglas: métodos por defecto
+
+| Concepto | C# | Rust |
+|---|---|---|
+| Interfaz con código | desde C# 8 | desde siempre: métodos con cuerpo en el trait |
+| Diamante de métodos por defecto | regla de la "implementación más específica"; si es ambigua, error CS8705 | no puede ocurrir así: un trait hijo no puede reescribir el método del padre |
+| Ambigüedad descubierta en ejecución | `AmbiguousImplementationException` | imposible: todo se resuelve al compilar |
+| Campos de instancia en la interfaz | no | no: el diamante de estado tampoco puede ocurrir |
+| `static abstract` (C# 11) | polimorfismo a nivel de tipo (`INumber<T>`) | funciones y constantes asociadas sin `self` |
+
+Esta es la parte donde C# **se acercó a Rust**. `static abstract` y generic math son, en esencia, traits:
+
+```rust
+trait Cero { const CERO: Self; fn uno() -> Self; }
+fn suma_uno<T: Cero + Add<Output = T>>() -> T { T::CERO + T::uno() }
+// suma_uno::<i32>() → 1   suma_uno::<f64>() → 1   (verificado)
+```
+
+En Rust, en cambio, ese polimorfismo de tipo es **el mecanismo principal**, no una extensión.
+
+## 6 · Detalles que suele saber alguien con experiencia
+
+| Detalle | C# | Rust |
+|---|---|---|
+| Implementación explícita | `void IA.M()` y `void IB.M()` con cuerpos distintos | cada `impl` es independiente: `<X as IA>::m(&x)` → "A", `<X as IB>::m(&x)` → "B" |
+| Varianza | `out`/`in`, solo en interfaces y delegados | solo sobre lifetimes: `Vec<&'static str>` → `Vec<&str>` compila |
+| `List<Pintura>` → `List<ObraArte>` | no | `Vec<Box<Pintura>>` → `Vec<Box<dyn ObraArte>>`: no (E0308); hay que convertir elemento por elemento |
+| struct + interfaz | boxing (salvo con genéricos y llamada *constrained*) | sin boxing: un genérico se especializa, y `&dyn` puede apuntar al stack |
+| `sealed` | opt-in; permite devirtualizar | todo struct es final; para un trait se usa el patrón *sealed trait* (supertrait privado) |
+| Fragile base class | real: cambiar la base rompe derivadas | no hay herencia de implementación; el riesgo equivalente es agregar un método por defecto que choque con otro (E0034) |
+| Retornos covariantes (C# 9) | sí | no: cambiar el retorno es E0053; se usa un tipo asociado (`type Salida`) |
+
+"Favor composition over inheritance" (GoF, 1994) no es una recomendación en Rust: **es la única opción**.
+
+## 7 · Cómo estudiarlo de forma científica: con experimentos
+
+| Hipótesis de C# | Versión en Rust | Cómo medirla |
+|---|---|---|
+| La llamada virtual es más barata que la de interfaz | `dyn Trait` contra un genérico `T: Trait` | `std::time::Instant` + `std::hint::black_box` en `--release` |
+| `sealed` permite devirtualizar | un genérico no tiene vtable que quitar | `rustc -O --emit=asm` y buscar `call` indirectos |
+| Un struct se boxea al usarse como interfaz | `&dyn` no reserva heap; `Box<dyn>` sí | contar reservas con un `GlobalAlloc` propio |
+| Lo monomórfico es más rápido que lo megamórfico | `Vec<Box<dyn T>>` con 1 tipo contra 8 tipos | `Instant` + `black_box` |
+| Los campos de la base son un prefijo | Rust reordena los campos | `size_of`, `offset_of!`, `#[repr(C)]` (sección 3) |
+
+Lecturas propias de Rust:
+
+- *The Rust Reference*: "Trait objects" y "Type layout".
+- *The Rustonomicon*: "Subtyping and Variance".
+- RFC 3324 (*trait upcasting*).
